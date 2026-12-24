@@ -10,9 +10,13 @@ CITY_CENTRE = {
 }
 SPEED_KMPH = 20  # our assumption, mention it in the README
 
+ALIASES = {"milk": "dairy", "lactose": "dairy", "wheat": "gluten", "prawn": "shellfish",
+           "soya": "soy", "cashew": "tree_nut", "almond": "tree_nut", "nut": "tree_nut"}
+
 def clean_allergen(a: str) -> str:
     a = a.strip().lower().replace(" ", "_").replace("-", "_")
-    return a[:-1] if a.endswith("s") else a  # "tree nuts" -> "tree_nut"
+    a = a[:-1] if a.endswith("s") else a  # "tree nuts" -> "tree_nut"
+    return ALIASES.get(a, a)
 
 def block_reason(dish: dict, profile: dict):
     """Return why this user must not get this dish, or None if it is safe."""

@@ -73,3 +73,13 @@ def search(cuisine: str | None = None, veg: bool = False, max_price: int | None 
                         "rating": d["rating"], "spice_level": d["spice_level"],
                         "restaurant_id": r["_id"], "restaurant": r["name"], "eta_minutes": eta})
     return sorted(results, key=lambda x: (-x["rating"], x["price"]))[:20]
+
+# ---- Part 2: cart and orders ----
+from fastapi.responses import JSONResponse
+from app import orders, service
+
+app.include_router(orders.router)
+
+@app.exception_handler(service.RuleError)
+def rule_error(request, exc):
+    return JSONResponse({"detail": str(exc)}, status_code=400)
