@@ -88,3 +88,13 @@ def rule_error(request, exc):
 from app import mcp_server
 
 mcp_server.attach(app)
+
+# ---- Part 4: Genie chat ----
+from fastapi.responses import FileResponse
+from app import agent
+
+app.include_router(agent.router)
+
+@app.get("/")
+def home():
+    return FileResponse("app/static/index.html")

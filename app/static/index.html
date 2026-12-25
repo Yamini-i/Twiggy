@@ -1,0 +1,80 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Twiggy Genie</title>
+<style>
+body{font-family:system-ui;max-width:900px;margin:auto;padding:12px}
+input,select,button{padding:8px;margin:3px}
+#app{display:none;gap:12px;flex-wrap:wrap}
+main{flex:2;min-width:280px}aside{flex:1;min-width:200px}
+#log{height:60vh;overflow:auto;border:1px solid #ccc;padding:8px;white-space:pre-wrap}
+.me{text-align:right;color:#c2410c}.tool{font:12px monospace;color:#777}
+</style>
+<h2>Twiggy Genie</h2>
+<div id="login">
+<input id="email" placeholder="Email"><input id="pw" type="password" placeholder="Password (8+)"><br>
+<select id="diet"><option>veg</option><option>jain</option><option>eggetarian</option><option>nonveg</option></select>
+<select id="city"><option>Bengaluru</option><option>Mumbai</option><option>Delhi</option><option>Hyderabad</option><option>Chennai</option><option>Pune</option></select>
+<input id="allergens" placeholder="Allergens, comma separated"><input id="budget" type="number" value="500">
+<input id="address" placeholder="Address"><br>
+<button onclick="auth('signup')">Sign up</button><button onclick="auth('login')">Log in</button>
+</div>
+<div id="app">
+<main><div id="log"></div>
+<input id="text" placeholder="Kuch spicy under ₹300..." style="width:60%" onkeydown="if(event.key=='Enter')send()">
+<button onclick="send()">Send</button><button onclick="listen()">🎤</button>
+<label><input type="checkbox" id="speak">Speak replies</label></main>
+<aside><h3>Cart</h3><div id="cart">Empty</div></aside>
+</div>
+<script>
+let token, busy
+const $ = id => document.getElementById(id)
+function add(text, cls) {
+  const d = document.createElement('p'); d.textContent = text; d.className = cls || ''
+  $('log').append(d); $('log').scrollTop = 1e9
+}
+const post = (url, body) => fetch(url, {method: 'POST', body: JSON.stringify(body),
+  headers: {'Content-Type': 'application/json', ...(token && {Authorization: 'Bearer ' + token})}})
+async function auth(kind) {
+  const body = {email: $('email').value, password: $('pw').value}
+  if (kind == 'signup') body.profile = {diet: $('diet').value, city: $('city').value,
+    budget: +$('budget').value, address: $('address').value,
+    allergens: $('allergens').value.split(',').map(x => x.trim()).filter(Boolean)}
+  const r = await post('/api/' + kind, body)
+  if (!r.ok) return alert(JSON.stringify((await r.json()).detail))
+  token = (await r.json()).token
+  $('login').style.display = 'none'; $('app').style.display = 'flex'; cart()
+}
+async function cart() {
+  const c = await (await fetch('/api/cart', {headers: {Authorization: 'Bearer ' + token}})).json()
+  $('cart').innerText = c.items.length ?
+    c.items.map(i => `${i.quantity} × ${i.name}: ₹${i.line_total}`).join('\n') + `\nTotal: ₹${c.total}` : 'Empty'
+}
+async function send() {
+  const text = $('text').value.trim()
+  if (!text || busy) return
+  busy = true; $('text').value = ''; add(text, 'me')
+  try {
+    const reader = (await post('/api/chat', {text})).body.getReader(), dec = new TextDecoder()
+    let buf = ''
+    for (;;) {
+      const {value, done} = await reader.read()
+      if (done) break
+      buf += dec.decode(value, {stream: true})
+      const lines = buf.split('\n'); buf = lines.pop()
+      for (const line of lines) {
+        const e = JSON.parse(line)
+        add(e.type == 'tool' ? '⚙ ' + e.text : e.text, e.type)
+        if (e.type == 'reply' && $('speak').checked) speechSynthesis.speak(new SpeechSynthesisUtterance(e.text))
+        cart()
+      }
+    }
+  } catch { add('Connection problem') }
+  busy = false
+}
+function listen() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition
+  if (!SR) return alert('Voice input needs Chrome')
+  const r = new SR(); r.lang = 'en-IN'
+  r.onresult = e => { $('text').value = e.results[0][0].transcript }  // user checks, then sends
+  r.start()
+}
+</script>
