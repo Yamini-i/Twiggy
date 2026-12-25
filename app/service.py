@@ -1,13 +1,6 @@
 """Cart and order logic. The REST API uses it now and the MCP tools will reuse it."""
-import secrets, time
-import importlib
-
-try:
-    ToolError = importlib.import_module("mcp.server.fastmcp.exceptions").ToolError
-except (ImportError, AttributeError):
-    class ToolError(Exception):
-        """Fallback exception for environments where MCP is not installed."""
-
+import re, secrets, time
+from mcp.server.mcpserver.exceptions import ToolError
 from app import rules
 from app.db import db
 
@@ -126,7 +119,7 @@ def menu(user, restaurant_id):
               if not rules.block_reason(d, user["profile"])]
     return {"restaurant": shop["name"], "open": rules.is_open(shop), "dishes": dishes}
 
-def search_restaurants(user, cuisine=None, veg=False, max_price=None, min_rating=0, max_eta=None):
+def search_restaurants(user, cuisine=None, veg=False, max_price=None, min_rating=0, max_eta=None, name=None):
     p = user["profile"]
     lat, lng = p.get("lat"), p.get("lng")
     if lat is None or lng is None:
@@ -134,6 +127,8 @@ def search_restaurants(user, cuisine=None, veg=False, max_price=None, min_rating
     query = {"city": p["city"], "rating": {"$gte": min_rating}}
     if cuisine:
         query["cuisine"] = cuisine
+    if name:
+        query["name"] = {"$regex": re.escape(name), "$options": "i"}
     shops = {r["_id"]: r for r in db.restaurants.find(query) if rules.is_open(r)}
     found = {}
     for d in db.dishes.find({"restaurant_id": {"$in": list(shops)}}):

@@ -37,7 +37,8 @@ async def llm(messages, tools):
                          json={"model": os.getenv("LLM_MODEL", "openai/gpt-oss-120b"),
                                "messages": messages, "tools": tools, "temperature": 0.2})
         r.raise_for_status()
-        return r.json()["choices"][0]["message"]
+        body = r.json()
+        return {**body["choices"][0]["message"], "_usage": body.get("usage", {})}
 
 def shrink(data):
     """Keep tool results small: free LLM plans limit tokens per minute."""
@@ -83,6 +84,8 @@ async def run(app, token, user, text):
 
     for _ in range(6):  # step limit stops endless loops
         msg = await llm([system] + history + turn, tools)
+        u = msg.get("_usage", {})
+        yield {"type": "usage", "in": u.get("prompt_tokens", 0), "out": u.get("completion_tokens", 0)}
         if not msg.get("tool_calls"):
             yield finish(msg.get("content") or "Sorry, please say that again.")
             return

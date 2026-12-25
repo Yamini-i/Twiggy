@@ -65,9 +65,9 @@ def user_of(ctx: Context):
 @mcp.tool()
 def search_restaurants(ctx: Context, cuisine: str | None = None, veg: bool = False,
                        max_price: int | None = None, min_rating: float = 0,
-                       max_eta: int | None = None) -> SearchResult:
+                       max_eta: int | None = None, name: str | None = None) -> SearchResult:
     """Find open restaurants and dishes that are safe for this user. max_price is per dish."""
-    return service.search_restaurants(user_of(ctx), cuisine, veg, max_price, min_rating, max_eta)
+    return service.search_restaurants(user_of(ctx), cuisine, veg, max_price, min_rating, max_eta, name)
 
 @mcp.tool()
 def get_menu(ctx: Context, restaurant_id: str) -> Menu:
