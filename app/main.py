@@ -83,3 +83,8 @@ app.include_router(orders.router)
 @app.exception_handler(service.RuleError)
 def rule_error(request, exc):
     return JSONResponse({"detail": str(exc)}, status_code=400)
+
+# ---- Part 3: MCP server ----
+from app import mcp_server
+
+mcp_server.attach(app)

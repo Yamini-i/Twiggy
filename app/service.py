@@ -1,9 +1,17 @@
 """Cart and order logic. The REST API uses it now and the MCP tools will reuse it."""
 import secrets, time
+import importlib
+
+try:
+    ToolError = importlib.import_module("mcp.server.fastmcp.exceptions").ToolError
+except (ImportError, AttributeError):
+    class ToolError(Exception):
+        """Fallback exception for environments where MCP is not installed."""
+
 from app import rules
 from app.db import db
 
-class RuleError(Exception):
+class RuleError(ToolError):  # MCP clients see the message
     """A request that breaks a rule. The message is safe to show the user."""
 
 # seconds after placing -> status (sped up so it can be demoed)
@@ -117,3 +125,29 @@ def menu(user, restaurant_id):
               for d in db.dishes.find({"restaurant_id": restaurant_id})
               if not rules.block_reason(d, user["profile"])]
     return {"restaurant": shop["name"], "open": rules.is_open(shop), "dishes": dishes}
+
+def search_restaurants(user, cuisine=None, veg=False, max_price=None, min_rating=0, max_eta=None):
+    p = user["profile"]
+    lat, lng = p.get("lat"), p.get("lng")
+    if lat is None or lng is None:
+        lat, lng = rules.CITY_CENTRE[p["city"]]
+    query = {"city": p["city"], "rating": {"$gte": min_rating}}
+    if cuisine:
+        query["cuisine"] = cuisine
+    shops = {r["_id"]: r for r in db.restaurants.find(query) if rules.is_open(r)}
+    found = {}
+    for d in db.dishes.find({"restaurant_id": {"$in": list(shops)}}):
+        r = shops[d["restaurant_id"]]
+        eta = rules.eta_minutes(d["prep_minutes"], r, lat, lng)
+        if (rules.block_reason(d, p) or (veg and d["veg_type"] != "veg")
+                or (max_price is not None and d["price"] > max_price)
+                or (max_eta is not None and eta > max_eta)):
+            continue
+        item = found.setdefault(r["_id"], {"restaurant_id": r["_id"], "name": r["name"],
+                                           "rating": r["rating"], "dishes": []})
+        item["dishes"].append({"dish_id": d["_id"], "name": d["name"], "price": d["price"],
+                               "spice_level": d["spice_level"], "eta_minutes": eta})
+    top = sorted(found.values(), key=lambda x: -x["rating"])[:8]
+    for item in top:
+        item["dishes"] = sorted(item["dishes"], key=lambda x: x["price"])[:8]
+    return {"restaurants": top}

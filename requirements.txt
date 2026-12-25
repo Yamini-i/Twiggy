@@ -1,4 +1,5 @@
 fastapi
+mcp==2.4.1
 uvicorn[standard]
 pymongo
 python-dotenv
