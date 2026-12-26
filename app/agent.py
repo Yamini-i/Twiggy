@@ -34,10 +34,14 @@ async def mcp_rpc(app, token, method, params):
 
 async def llm(messages, tools):
     async with httpx.AsyncClient(timeout=45) as c:
-        r = await c.post(os.getenv("LLM_BASE_URL", "https://api.groq.com/openai/v1") + "/chat/completions",
-                         headers={"Authorization": "Bearer " + os.environ["LLM_API_KEY"]},
-                         json={"model": os.getenv("LLM_MODEL", "openai/gpt-oss-120b"),
-                               "messages": messages, "tools": tools, "temperature": 0.2})
+        for attempt in range(3):
+            r = await c.post(os.getenv("LLM_BASE_URL", "https://api.groq.com/openai/v1") + "/chat/completions",
+                             headers={"Authorization": "Bearer " + os.environ["LLM_API_KEY"]},
+                             json={"model": os.getenv("LLM_MODEL", "openai/gpt-oss-120b"),
+                                   "messages": messages, "tools": tools, "temperature": 0.2})
+            if r.status_code != 400:
+                break
+            print("model reply rejected:", r.text[:500])
         r.raise_for_status()
         body = r.json()
         return {**body["choices"][0]["message"], "_usage": body.get("usage", {})}
