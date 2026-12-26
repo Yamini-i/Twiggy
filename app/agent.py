@@ -102,6 +102,8 @@ async def run(app, token, user, text):
         msg = await llm([system] + history + turn, tools)
         u = msg.get("_usage", {})
         yield {"type": "usage", "in": u.get("prompt_tokens", 0), "out": u.get("completion_tokens", 0), "model": msg.get("_model")}
+        if not msg.get("tool_calls") and not msg.get("content"):
+            continue  # empty model reply: ask again
         if not msg.get("tool_calls"):
             yield finish(msg.get("content") or "Sorry, please say that again.")
             return

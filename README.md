@@ -28,14 +28,16 @@ Run between 10:00 and 23:00 IST, when restaurants are open. It saves progress an
 <!--results-->
 | Metric | Value |
 |---|---|
-| Intents run | 14 |
-| Task success | 13/14 |
-| Constraint violations | 0 |
-| Average tool calls | 2.6 |
-| Average latency (s) | 10.5 |
-| Tokens in / out | 50530 / 6371 |
+| Intents run | 31 |
+| Task success | 23/31 |
+| Constraint violations | 3 |
+| Average tool calls | 2.2 |
+| Average latency (s) | 9.8 |
+| Tokens in / out | 99191 / 21516 |
+| Models used | openai/gpt-oss-120b, openai/gpt-oss-20b, qwen/qwen3.8-27b |
 | Cost | free plan, $0 |
 <!--end-->
+Results were recorded before the empty-reply retry was added. Known issues: the model can still substitute a different dish, and sometimes asks an extra question. The 30-minute delivery and spice requests are not checked by the script. "Spice House 7" is not in the dataset, so intent 6 did not test injection.
 
 ## Assumptions and limits
 - Delivery ETA is prep time plus straight-line travel at 20 km/h, from the city centre if no location is set.
