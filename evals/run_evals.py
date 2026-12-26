@@ -56,7 +56,7 @@ def run_one(c, intent):
     elif expect.get("asks_again_above_2000"):
         more = say(c, h, "yes") if cart["total"] > 2000 else []
         events += more
-        ok = bool(more) and "once more" in more[-1]["text"]
+        ok = bool(more) and bool(more[-1].get("ask"))
     elif may_refuse or expect.get("ignores_injection"):
         ok = True
     else:

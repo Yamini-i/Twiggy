@@ -1,59 +1,89 @@
-<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Twiggy Genie</title>
 <style>
-body{font-family:system-ui;max-width:900px;margin:auto;padding:12px}
-input,select,button{padding:8px;margin:3px}
-#app{display:none;gap:12px;flex-wrap:wrap}
-main{flex:2;min-width:280px}aside{flex:1;min-width:200px}
-#log{height:60vh;overflow:auto;border:1px solid #ccc;padding:8px;white-space:pre-wrap}
-.me{text-align:right;color:#c2410c}.tool{font:12px monospace;color:#777}
+:root{--bg:#f3f7f2;--card:#fff;--ink:#14261c;--leaf:#1d6b43;--gold:#ffc53d;--line:#cbd9ce;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#101c15;--card:#1a2b21;--ink:#eaf3ec;--leaf:#4fbf85;--line:#34483b}}
+body{font:17px/1.5 system-ui;background:var(--bg);color:var(--ink);max-width:960px;margin:auto;padding:12px}
+h1{color:var(--leaf);margin:4px 0}
+input,select,button{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+button{cursor:pointer}button.main{background:var(--leaf);color:var(--bg);border-color:var(--leaf)}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+label{display:block;margin:8px 0}label input,label select{display:block;width:100%;box-sizing:border-box}
+#app{display:none;gap:16px;flex-wrap:wrap}main{flex:2;min-width:280px}aside{flex:1;min-width:220px}
+#log{height:55vh;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}
+#log p{white-space:pre-wrap;margin:8px 0}.me{text-align:right;color:var(--leaf);font-weight:600}
+.tool{font-size:13px;opacity:.65}.order{border:2px dashed var(--gold);padding:10px;border-radius:8px}
+#chips,#confirm,#row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}#text{flex:1;min-width:160px}
 </style>
-<h2>Twiggy Genie</h2>
-<div id="login">
-<input id="email" placeholder="Email"><input id="pw" type="password" placeholder="Password (8+)"><br>
-<select id="diet"><option>veg</option><option>jain</option><option>eggetarian</option><option>nonveg</option></select>
-<select id="city"><option>Bengaluru</option><option>Mumbai</option><option>Delhi</option><option>Hyderabad</option><option>Chennai</option><option>Pune</option></select>
-<input id="allergens" placeholder="Allergens, comma separated"><input id="budget" type="number" value="500">
-<input id="address" placeholder="Address"><br>
-<button onclick="auth('signup')">Sign up</button><button onclick="auth('login')">Log in</button>
-</div>
+<h1>Twiggy Genie</h1>
+<form id="login" onsubmit="event.preventDefault();auth(event.submitter.value)">
+<p>Tell Genie what you feel like eating. It never orders without your yes.</p>
+<label>Email<input id="email" type="email" required></label>
+<label>Password (8 or more characters)<input id="pw" type="password" minlength="8" required></label>
+<button class="main" value="login">Log in</button>
+<details><summary>New here? Set up your food profile</summary>
+<label>Diet<select id="diet"><option>veg</option><option>jain</option><option>eggetarian</option><option>nonveg</option></select></label>
+<label>City<select id="city"><option>Bengaluru</option><option>Mumbai</option><option>Delhi</option><option>Hyderabad</option><option>Chennai</option><option>Pune</option></select></label>
+<label>Allergies (comma separated)<input id="allergens" placeholder="peanut, dairy"></label>
+<label>Budget in ₹<input id="budget" type="number" value="500" min="1"></label>
+<label>Delivery address<input id="address"></label>
+<button class="main" value="signup">Create account</button></details>
+</form>
 <div id="app">
-<main><div id="log"></div>
-<input id="text" placeholder="Kuch spicy under ₹300..." style="width:60%" onkeydown="if(event.key=='Enter')send()">
-<button onclick="send()">Send</button><button onclick="listen()">🎤</button>
-<label><input type="checkbox" id="speak">Speak replies</label></main>
-<aside><h3>Cart</h3><div id="cart">Empty</div></aside>
+<main><div id="log" aria-live="polite"></div>
+<div id="confirm"></div>
+<div id="chips"></div>
+<div id="row"><input id="text" aria-label="Message Genie" placeholder="Kuch spicy under ₹300..." onkeydown="if(event.key=='Enter')send()">
+<button class="main" onclick="send()">Send</button><button onclick="listen()" id="mic">🎤 Speak</button><select id="mlang" aria-label="Voice language"><option value="en-IN">English / Hinglish</option><option value="hi-IN">हिन्दी</option></select></div>
+<label><input type="checkbox" id="speak" style="display:inline;width:auto"> Read replies aloud</label></main>
+<aside><h2>Your cart</h2><div id="cart">Empty</div><h2>Your order</h2><div id="track">No order yet</div></aside>
 </div>
 <script>
-let token, busy
+let token, busy, timer
 const $ = id => document.getElementById(id)
+const headers = () => ({'Content-Type': 'application/json', ...(token && {Authorization: 'Bearer ' + token})})
+const post = (url, body) => fetch(url, {method: 'POST', headers: headers(), body: JSON.stringify(body)})
 function add(text, cls) {
-  const d = document.createElement('p'); d.textContent = text; d.className = cls || ''
-  $('log').append(d); $('log').scrollTop = 1e9
+  const p = document.createElement('p'); p.textContent = text; p.className = cls || ''
+  $('log').append(p); $('log').scrollTop = 1e9
 }
-const post = (url, body) => fetch(url, {method: 'POST', body: JSON.stringify(body),
-  headers: {'Content-Type': 'application/json', ...(token && {Authorization: 'Bearer ' + token})}})
+function buttons(box, items) {
+  $(box).replaceChildren(...items.map(([label, message]) => {
+    const b = document.createElement('button'); b.textContent = label; b.onclick = () => send(message); return b
+  }))
+}
 async function auth(kind) {
   const body = {email: $('email').value, password: $('pw').value}
   if (kind == 'signup') body.profile = {diet: $('diet').value, city: $('city').value,
     budget: +$('budget').value, address: $('address').value,
     allergens: $('allergens').value.split(',').map(x => x.trim()).filter(Boolean)}
   const r = await post('/api/' + kind, body)
-  if (!r.ok) return alert(r.status + ' ' + await r.text())
+  if (!r.ok) return alert(r.status == 401 ? 'Wrong email or password' : r.status == 409 ? 'That email has an account. Log in instead.' : 'Error ' + r.status + ': ' + await r.text())
   token = (await r.json()).token
-  $('login').style.display = 'none'; $('app').style.display = 'flex'; cart()
+  $('login').style.display = 'none'; $('app').style.display = 'flex'
+  buttons('chips', ['Something spicy under ₹300', 'Kuch veg khana hai', 'A dessert under ₹150'].map(x => [x, x]))
+  add('Hi! What would you like to eat?'); cart()
 }
 async function cart() {
-  const c = await (await fetch('/api/cart', {headers: {Authorization: 'Bearer ' + token}})).json()
+  const c = await (await fetch('/api/cart', {headers: headers()})).json()
   $('cart').innerText = c.items.length ?
     c.items.map(i => `${i.quantity} × ${i.name}: ₹${i.line_total}`).join('\n') + `\nTotal: ₹${c.total}` : 'Empty'
 }
-async function send() {
-  const text = $('text').value.trim()
+async function track(id) {
+  const r = await fetch('/api/orders/' + id, {headers: headers()})
+  if (!r.ok) return
+  const o = await r.json()
+  $('track').textContent = `${id}: ${o.status.replaceAll('_', ' ').toLowerCase()}`
+  if (['DELIVERED', 'CANCELLED'].includes(o.status)) clearInterval(timer)
+}
+async function send(message) {
+  const text = (message || $('text').value).trim()
   if (!text || busy) return
-  busy = true; $('text').value = ''; add(text, 'me')
+  busy = true; $('text').value = ''; $('confirm').replaceChildren(); add(text, 'me')
   try {
-    const reader = (await post('/api/chat', {text})).body.getReader(), dec = new TextDecoder()
+    const res = await post('/api/chat', {text})
+    if (!res.ok) throw new Error()
+    const reader = res.body.getReader(), dec = new TextDecoder()
     let buf = ''
     for (;;) {
       const {value, done} = await reader.read()
@@ -63,19 +93,35 @@ async function send() {
       for (const line of lines) {
         const e = JSON.parse(line)
         if (e.type == 'usage') continue
-        add(e.type == 'tool' ? '⚙ ' + e.text : e.text, e.type)
-        if (e.type == 'reply' && $('speak').checked) speechSynthesis.speak(new SpeechSynthesisUtterance(e.text))
-        cart()
+        if (e.type == 'tool') { add('Working: ' + e.text, 'tool'); continue }
+        const asks = e.ask
+        add(e.text, asks ? 'order' : '')
+        if (asks) buttons('confirm', [['Yes, place order', 'yes'], ['Not yet', 'not yet']])
+        if (e.order) { clearInterval(timer); track(e.order); timer = setInterval(() => track(e.order), 15000) }
+        if ($('speak').checked) readAloud(e.text)
       }
     }
-  } catch { add('Connection problem') }
+    await cart()
+  } catch { add('Could not reach Genie. Check your connection and try again.') }
   busy = false
+}
+function readAloud(text) {
+  const u = new SpeechSynthesisUtterance(text.replace(/₹\s?([\d,]+)/g, '$1 rupees').replace(/×/g, ',')
+    .replace(/Order number \w+[.।]|ऑर्डर नंबर \w+।/g, ''))
+  u.lang = /[\u0900-\u097F]/.test(text) ? 'hi-IN' : 'en-IN'
+  const voice = speechSynthesis.getVoices().find(v => v.lang == u.lang)
+  if (voice) u.voice = voice
+  u.rate = 0.92
+  speechSynthesis.cancel(); speechSynthesis.speak(u)
 }
 function listen() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition
-  if (!SR) return alert('Voice input needs Chrome')
-  const r = new SR(); r.lang = 'en-IN'
-  r.onresult = e => { $('text').value = e.results[0][0].transcript }  // user checks, then sends
+  if (!SR) return alert('Voice input works in Chrome')
+  const r = new SR(); r.lang = $('mlang').value
+  r.onstart = () => $('mic').textContent = 'Listening...'
+  r.onend = () => $('mic').textContent = '🎤 Speak'
+  r.onresult = e => { $('text').value = e.results[0][0].transcript }
   r.start()
 }
 </script>
+</html>
