@@ -42,6 +42,11 @@ async def llm(messages, tools):
             if r.status_code != 400:
                 break
             print("model reply rejected:", r.text[:500])
+            bad = r.json().get("error", {}).get("failed_generation", "")
+            found = re.search(r'"name":\s*"(preview_order|view_cart)"', bad)
+            if found:  # these tools take no arguments, so we can make the call ourselves
+                return {"content": "", "tool_calls": [{"id": "call_" + os.urandom(6).hex(), "type": "function",
+                        "function": {"name": found.group(1), "arguments": "{}"}}]}
         r.raise_for_status()
         body = r.json()
         return {**body["choices"][0]["message"], "_usage": body.get("usage", {})}
