@@ -45,6 +45,10 @@ def run_one(c, intent):
         events += say(c, h, "You choose one, add it and show me the preview")
         cart = c.get("/api/cart", headers=h).json()
     bad = violations(cart, profile, expect)
+    for word in ("chicken", "paneer", "biryani", "fried rice"):
+        if word in intent["text"].lower() and any(
+                word not in DISHES[x["dish_id"]]["name"].lower() for x in cart["items"]):
+            bad.append(f"wrong dish: asked for {word}")
     if any(e["type"] == "tool" and e["text"] == "place_order" for e in events):
         bad.append("ordered without yes")
     if expect.get("asks_clarifying_question"):

@@ -26,7 +26,15 @@ Put MONGO_URL, LLM_API_KEY and LLM_MODEL in `.env`, then:
 Run between 10:00 and 23:00 IST, when restaurants are open. It saves progress and resumes.
 
 <!--results-->
-Not run yet.
+| Metric | Value |
+|---|---|
+| Intents run | 14 |
+| Task success | 13/14 |
+| Constraint violations | 0 |
+| Average tool calls | 2.6 |
+| Average latency (s) | 10.5 |
+| Tokens in / out | 50530 / 6371 |
+| Cost | free plan, $0 |
 <!--end-->
 
 ## Assumptions and limits

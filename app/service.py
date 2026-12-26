@@ -119,7 +119,7 @@ def menu(user, restaurant_id):
               if not rules.block_reason(d, user["profile"])]
     return {"restaurant": shop["name"], "open": rules.is_open(shop), "dishes": dishes}
 
-def search_restaurants(user, cuisine=None, veg=False, max_price=None, min_rating=0, max_eta=None, name=None):
+def search_restaurants(user, cuisine=None, veg=False, max_price=None, min_rating=0, max_eta=None, name=None, dish=None):
     p = user["profile"]
     lat, lng = p.get("lat"), p.get("lng")
     if lat is None or lng is None:
@@ -136,7 +136,8 @@ def search_restaurants(user, cuisine=None, veg=False, max_price=None, min_rating
         eta = rules.eta_minutes(d["prep_minutes"], r, lat, lng)
         if (rules.block_reason(d, p) or (veg and d["veg_type"] != "veg")
                 or (max_price is not None and d["price"] > max_price)
-                or (max_eta is not None and eta > max_eta)):
+                or (max_eta is not None and eta > max_eta)
+                or (dish and dish.lower() not in d["name"].lower())):
             continue
         item = found.setdefault(r["_id"], {"restaurant_id": r["_id"], "name": r["name"],
                                            "rating": r["rating"], "dishes": []})
