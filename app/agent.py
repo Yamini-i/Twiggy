@@ -33,23 +33,27 @@ async def mcp_rpc(app, token, method, params):
         return r.json()["result"]
 
 async def llm(messages, tools):
+    """Try each model in LLM_MODEL (comma separated): each has its own free limit."""
+    models = os.getenv("LLM_MODEL", "openai/gpt-oss-120b,openai/gpt-oss-20b,qwen/qwen3.8-27b").split(",")
     async with httpx.AsyncClient(timeout=45) as c:
-        for attempt in range(3):
-            r = await c.post(os.getenv("LLM_BASE_URL", "https://api.groq.com/openai/v1") + "/chat/completions",
-                             headers={"Authorization": "Bearer " + os.environ["LLM_API_KEY"]},
-                             json={"model": os.getenv("LLM_MODEL", "openai/gpt-oss-120b"),
-                                   "messages": messages, "tools": tools, "temperature": 0.2})
-            if r.status_code != 400:
-                break
-            print("model reply rejected:", r.text[:500])
-            bad = r.json().get("error", {}).get("failed_generation", "")
-            found = re.search(r'"name":\s*"(preview_order|view_cart)"', bad)
-            if found:  # these tools take no arguments, so we can make the call ourselves
-                return {"content": "", "tool_calls": [{"id": "call_" + os.urandom(6).hex(), "type": "function",
+        for model in [m.strip() for m in models]:
+            for attempt in range(2):
+                r = await c.post(os.getenv("LLM_BASE_URL", "https://api.groq.com/openai/v1") + "/chat/completions",
+                                 headers={"Authorization": "Bearer " + os.environ["LLM_API_KEY"]},
+                                 json={"model": model, "messages": messages, "tools": tools, "temperature": 0.2})
+                if r.status_code == 200:
+                    body = r.json()
+                    return {**body["choices"][0]["message"], "_usage": body.get("usage", {}), "_model": model}
+                print("model", model, r.status_code, r.text[:300])
+                if r.status_code != 400:
+                    break  # rate limit or outage: go to the next model
+                bad = r.json().get("error", {}).get("failed_generation", "")
+                found = re.search(r'"name":\s*"(preview_order|view_cart)"', bad)
+                if found:  # these tools take no arguments, so we can make the call ourselves
+                    return {"content": "", "_model": model, "tool_calls": [{
+                        "id": "call_" + os.urandom(6).hex(), "type": "function",
                         "function": {"name": found.group(1), "arguments": "{}"}}]}
         r.raise_for_status()
-        body = r.json()
-        return {**body["choices"][0]["message"], "_usage": body.get("usage", {})}
 
 def shrink(data):
     """Keep tool results small: free LLM plans limit tokens per minute."""
@@ -65,6 +69,7 @@ async def run(app, token, user, text):
     turn = [{"role": "user", "content": text}]
 
     def finish(reply):
+        reply = re.sub(r"<think>.*?</think>", "", reply, flags=re.S).strip()
         turn.append({"role": "assistant", "content": reply})
         db.chats.replace_one({"_id": uid}, {"turns": (chat["turns"] + [turn])[-4:]}, upsert=True)
         return {"type": "reply", "text": reply}
@@ -96,7 +101,7 @@ async def run(app, token, user, text):
     for _ in range(6):  # step limit stops endless loops
         msg = await llm([system] + history + turn, tools)
         u = msg.get("_usage", {})
-        yield {"type": "usage", "in": u.get("prompt_tokens", 0), "out": u.get("completion_tokens", 0)}
+        yield {"type": "usage", "in": u.get("prompt_tokens", 0), "out": u.get("completion_tokens", 0), "model": msg.get("_model")}
         if not msg.get("tool_calls"):
             yield finish(msg.get("content") or "Sorry, please say that again.")
             return

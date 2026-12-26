@@ -64,7 +64,8 @@ def run_one(c, intent):
     return {"id": intent["id"], "text": intent["text"], "success": ok and not bad, "violations": bad,
             "tools": sum(e["type"] == "tool" for e in events), "seconds": round(time.time() - start, 1),
             "tokens_in": sum(e.get("in", 0) for e in events),
-            "tokens_out": sum(e.get("out", 0) for e in events), "reply": events[-1]["text"]}
+            "tokens_out": sum(e.get("out", 0) for e in events), "reply": events[-1]["text"],
+            "models": sorted({e["model"] for e in events if e.get("model")})}
 
 def report(rows):
     n = len(rows)
@@ -76,6 +77,7 @@ def report(rows):
             f"| Average tool calls | {sum(r['tools'] for r in rows) / n:.1f} |\n"
             f"| Average latency (s) | {sum(r['seconds'] for r in rows) / n:.1f} |\n"
             f"| Tokens in / out | {tin} / {tout} |\n"
+            + f"| Models used | {', '.join(sorted({m for r in rows for m in r.get('models', [])}))} |\n"
             + (f"| Estimated cost (USD) | {cost:.4f} |\n" if cost else "| Cost | free plan, $0 |\n"))
     readme = ROOT / "README.md"
     head, rest = readme.read_text(encoding="utf-8").split("<!--results-->")
