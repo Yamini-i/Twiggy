@@ -105,14 +105,27 @@ async function send(message) {
   } catch { add('Could not reach Genie. Check your connection and try again.') }
   busy = false
 }
+speechSynthesis.getVoices()  // start loading voices early
+
 function readAloud(text) {
-  const u = new SpeechSynthesisUtterance(text.replace(/₹\s?([\d,]+)/g, '$1 rupees').replace(/×/g, ',')
-    .replace(/Order number \w+[.।]|ऑर्डर नंबर \w+।/g, ''))
-  u.lang = /[\u0900-\u097F]/.test(text) ? 'hi-IN' : 'en-IN'
-  const voice = speechSynthesis.getVoices().find(v => v.lang == u.lang)
-  if (voice) u.voice = voice
-  u.rate = 0.92
-  speechSynthesis.cancel(); speechSynthesis.speak(u)
+  const hindi = /[\u0900-\u097F]/.test(text)
+  const lang = hindi ? 'hi-IN' : 'en-IN'
+  const clean = text
+    .replace(/Order number \w+[.।]|ऑर्डर नंबर \w+।/g, '')
+    .replace(/\([^)]*\)/g, '')
+    .replace(/(\d+) × /g, '$1 ')
+    .replace(/₹\s?(\d+)/g, hindi ? '$1 रुपये' : '$1 rupees')
+    .replace(/\n+/g, '. ')
+  const voices = speechSynthesis.getVoices().filter(v => v.lang.replace('_', '-') === lang)
+  const voice = voices.find(v => /Natural/i.test(v.name)) || voices.find(v => /Google/i.test(v.name)) || voices[0]
+  speechSynthesis.cancel()
+  for (const part of clean.split(/(?<=[.?!।])\s+/)) {
+    const u = new SpeechSynthesisUtterance(part)
+    u.lang = lang
+    if (voice) u.voice = voice
+    u.rate = 0.95
+    speechSynthesis.speak(u)
+  }
 }
 function listen() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition
