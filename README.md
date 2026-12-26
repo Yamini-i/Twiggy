@@ -20,6 +20,7 @@ Put MONGO_URL, LLM_API_KEY and LLM_MODEL in `.env`, then:
     python -m app.seed
     uvicorn app.main:app --reload
     python -m pytest
+    Tests: pip install -r requirements-dev.txt, then python -m pytest
 
 ## Evals
     python evals/run_evals.py https://twiggy-dusky.vercel.app
